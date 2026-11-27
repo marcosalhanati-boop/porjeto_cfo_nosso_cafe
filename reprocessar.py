@@ -31,7 +31,7 @@ def rodar():
     conn.commit()
 
     data_inicio = datetime(2026, 11, 1)
-    data_fim = datetime(2026, 11, 19) # Ontem
+    data_fim = datetime(2026, 11, 27) # Ontem
     
     dia_atual = data_inicio
     total_geral = 0
