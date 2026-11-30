@@ -11,6 +11,7 @@ from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from email.mime.image import MIMEImage
 from dotenv import load_dotenv
+from db_conn import conectar
 
 # Novo SDK oficial do Google
 import google.genai as genai
@@ -222,7 +223,7 @@ def job_completo():
     url = "https://data.saipos.io/v1/search_sales_v3"
     headers = {"Authorization": f"Bearer {SAIPOS_TOKEN}", "Accept": "application/json"}
 
-    conn = psycopg2.connect(DB_URL)
+    conn = conectar()
     with conn.cursor() as cur:
         for delta in (2, 1, 0):
             dia_sync = (datetime.now() - timedelta(days=delta + 1)).strftime("%Y-%m-%d")
