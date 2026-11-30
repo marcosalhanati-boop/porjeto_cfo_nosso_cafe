@@ -11,6 +11,8 @@ from datetime import datetime, timedelta
 import psycopg2
 import requests
 
+from db_conn import conectar
+
 SAIPOS_TOKEN = os.getenv("SAIPOS_TOKEN")
 DB_URL = (os.getenv("SUPABASE_DB_URL") or "").strip()
 URL = "https://data.saipos.io/v1/search_sales_v3"
@@ -45,13 +47,17 @@ def diagnostico_conexao():
     u = urlsplit(DB_URL)
     senha = unquote(u.password or "")
     print(f"[diag] usuario={u.username} host={u.hostname} porta={u.port} banco={u.path.lstrip('/')}")
-    print(f"[diag] tamanho_senha={len(senha)} so_letras_numeros={senha.isalnum()}")
+    senha_env = (os.getenv("SUPABASE_DB_PASSWORD") or "").strip("\r\n")
+    if senha_env:
+        print(f"[diag] usando SUPABASE_DB_PASSWORD, tamanho={len(senha_env)}")
+    else:
+        print(f"[diag] senha na URL: tamanho={len(senha)} so_letras_numeros={senha.isalnum()}")
 
 
 def main():
     diagnostico_conexao()
     fim = datetime.now() - timedelta(days=1)
-    conn = psycopg2.connect(DB_URL)
+    conn = conectar()
     cur = conn.cursor()
     dia, total, falhas = INICIO, 0, []
     while dia.date() <= fim.date():
