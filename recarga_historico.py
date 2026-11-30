@@ -12,7 +12,7 @@ import psycopg2
 import requests
 
 SAIPOS_TOKEN = os.getenv("SAIPOS_TOKEN")
-DB_URL = os.getenv("SUPABASE_DB_URL")
+DB_URL = (os.getenv("SUPABASE_DB_URL") or "").strip()
 URL = "https://data.saipos.io/v1/search_sales_v3"
 INICIO = datetime(2026, 1, 1)
 
@@ -39,7 +39,17 @@ def buscar_dia(dia_str):
     raise RuntimeError(f"Saipos retornou {r.status_code} para {dia_str}")
 
 
+def diagnostico_conexao():
+    """Mostra dados NÃO sensíveis da URL de conexão (nunca imprime a senha)."""
+    from urllib.parse import urlsplit, unquote
+    u = urlsplit(DB_URL)
+    senha = unquote(u.password or "")
+    print(f"[diag] usuario={u.username} host={u.hostname} porta={u.port} banco={u.path.lstrip('/')}")
+    print(f"[diag] tamanho_senha={len(senha)} so_letras_numeros={senha.isalnum()}")
+
+
 def main():
+    diagnostico_conexao()
     fim = datetime.now() - timedelta(days=1)
     conn = psycopg2.connect(DB_URL)
     cur = conn.cursor()
