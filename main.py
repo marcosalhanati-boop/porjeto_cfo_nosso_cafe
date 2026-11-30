@@ -217,30 +217,40 @@ def job_completo():
     print(f"--- Iniciando Processamento: {ontem_str} ({nome_dia}) ---")
 
     # Sync Saipos -> Supabase
+    # Sincroniza os últimos 3 dias (não só ontem): se a carga falhar um dia,
+    # o próximo dia recupera sozinho. O upsert por id_venda evita duplicidade.
     url = "https://data.saipos.io/v1/search_sales_v3"
     headers = {"Authorization": f"Bearer {SAIPOS_TOKEN}", "Accept": "application/json"}
-    params = {
-        "p_date_column_filter": "shift_date", 
-        "p_filter_date_start": f"{ontem_str}T00:00:00", 
-        "p_filter_date_end": f"{ontem_str}T23:59:59"
-    }
-
-    r = requests.get(url, headers=headers, params=params)
-    vendas = r.json() if r.status_code == 200 else []
 
     conn = psycopg2.connect(DB_URL)
     with conn.cursor() as cur:
-        for v in vendas:
-            if v.get('canceled') == 'Y': continue
-            forma = extrair_forma_pagamento(v)
-            cur.execute("""
-                INSERT INTO vendas (id_venda, data_venda, valor_total, forma_pagamento)
-                VALUES (%s, %s, %s, %s)
-                ON CONFLICT (id_venda) DO UPDATE SET 
-                    valor_total = EXCLUDED.valor_total,
-                    forma_pagamento = EXCLUDED.forma_pagamento;
-            """, (v.get('id_sale'), v.get('created_at'), v.get('total_amount'), forma))
-        conn.commit()
+        for delta in (2, 1, 0):
+            dia_sync = (datetime.now() - timedelta(days=delta + 1)).strftime("%Y-%m-%d")
+            params = {
+                "p_date_column_filter": "shift_date",
+                "p_filter_date_start": f"{dia_sync}T00:00:00",
+                "p_filter_date_end": f"{dia_sync}T23:59:59"
+            }
+            r = requests.get(url, headers=headers, params=params, timeout=60)
+            if r.status_code != 200:
+                print(f"Saipos retornou {r.status_code} para {dia_sync}; dia não sincronizado.")
+                continue
+            vendas = r.json()
+            for v in vendas:
+                if v.get('canceled') == 'Y': continue
+                forma = extrair_forma_pagamento(v)
+                # data_venda (date) segue como antes; data_hora_venda guarda o horário real
+                # da venda, usado na análise por turno (manhã / almoço / tarde).
+                cur.execute("""
+                    INSERT INTO vendas (id_venda, data_venda, data_hora_venda, valor_total, forma_pagamento)
+                    VALUES (%s, %s, %s, %s, %s)
+                    ON CONFLICT (id_venda) DO UPDATE SET
+                        data_hora_venda = EXCLUDED.data_hora_venda,
+                        valor_total = EXCLUDED.valor_total,
+                        forma_pagamento = EXCLUDED.forma_pagamento;
+                """, (v.get('id_sale'), v.get('created_at'), v.get('created_at'), v.get('total_amount'), forma))
+            conn.commit()
+            print(f"{dia_sync}: {len(vendas)} vendas sincronizadas.")
 
     # Cálculo de Métricas
     cur = conn.cursor()
